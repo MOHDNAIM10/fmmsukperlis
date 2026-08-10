@@ -505,19 +505,26 @@ function renderCharts(data, extra){
     data:{ labels: claim.map(x=>x.bulan), datasets:[
       { label:'Preliminaries', data: claim.map(x=>x.prelim), backgroundColor:'#E74C3C', stack:'s' },
       { label:'Transition Management', data: claim.map(x=>x.transition), backgroundColor:'#2a78d6', stack:'s' },
-      { label:'C1 Civil', data: claim.map(x=>x.c1), backgroundColor:'#F39C12', stack:'s' },
-      { label:'C2 Mechanical', data: claim.map(x=>x.c2), backgroundColor:'#D68910', stack:'s' },
-      { label:'C3 Electrical', data: claim.map(x=>x.c3), backgroundColor:'#F5B041', stack:'s' },
-      { label:'C4 Landscape', data: claim.map(x=>x.c4), backgroundColor:'#B9770E', stack:'s' },
-      { label:'C5 CMMS', data: claim.map(x=>x.c5), backgroundColor:'#FAD7A0', stack:'s' },
-      { label:'D1 R&R Civil', data: claim.map(x=>x.d1), backgroundColor:'#27AE60', stack:'s' },
-      { label:'D2 R&R Mech', data: claim.map(x=>x.d2), backgroundColor:'#1E8449', stack:'s' },
-      { label:'D3 R&R Elec', data: claim.map(x=>x.d3), backgroundColor:'#82E0AA', stack:'s' },
+      { label:'Kerja Utama (C1-C5)', data: claim.map(x=>x.c1+x.c2+x.c3+x.c4+x.c5), backgroundColor:'#F39C12', stack:'s' },
+      { label:'R&R (D1-D3)', data: claim.map(x=>x.d1+x.d2+x.d3), backgroundColor:'#27AE60', stack:'s' },
       { label:'Provisional Sum', data: claim.map(x=>x.e), backgroundColor:'#3D3570', stack:'s' },
     ]},
     options:{ responsive:false, maintainAspectRatio:false,
-      plugins:{ legend:{position:'bottom', labels:{boxWidth:11,font:{size:9.5}}},
-        tooltip:{ callbacks:{ label: ctx => ctx.dataset.label + ': ' + fmtRM(ctx.parsed.y) } } },
+      plugins:{ legend:{position:'bottom', labels:{boxWidth:12,font:{size:10}}},
+        tooltip:{ callbacks:{
+          label: ctx => ctx.dataset.label + ': ' + fmtRM(ctx.parsed.y),
+          afterLabel: ctx => {
+            const row = claim[ctx.dataIndex];
+            if (ctx.dataset.label === 'Kerja Utama (C1-C5)') {
+              return ['  C1 Civil: ' + fmtRM(row.c1), '  C2 Mechanical: ' + fmtRM(row.c2),
+                      '  C3 Electrical: ' + fmtRM(row.c3), '  C4 Landscape: ' + fmtRM(row.c4), '  C5 CMMS: ' + fmtRM(row.c5)];
+            }
+            if (ctx.dataset.label === 'R&R (D1-D3)') {
+              return ['  D1 R&R Civil: ' + fmtRM(row.d1), '  D2 R&R Mech: ' + fmtRM(row.d2), '  D3 R&R Elec: ' + fmtRM(row.d3)];
+            }
+            return undefined;
+          }
+        } } },
       scales:{ x:{ stacked:true, grid:{display:false} }, y:{ stacked:true, ticks:{ callback: v => fmtRMshort(v) }, grid:{color:gridColor} } }
     }
   });
