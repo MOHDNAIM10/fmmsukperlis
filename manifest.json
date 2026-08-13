@@ -1,0 +1,37 @@
+{
+  "name": "FMM Dashboard - Kompleks SUK Perlis",
+  "short_name": "FMM Dashboard",
+  "description": "Dashboard prestasi kontrak FMM Kompleks Pentadbiran Kerajaan Negeri Perlis - Synar Setara Resources Sdn Bhd",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f2f6",
+  "theme_color": "#292358",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
