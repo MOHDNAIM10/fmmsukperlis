@@ -354,27 +354,24 @@ function parseRNR(rows){
 function parseCSS(rows){
   const hdrIdx = rows.findIndex(r => cstr(r,0) === 'Bulan');
   if (hdrIdx < 0) return [];
-  return rows.slice(hdrIdx+1).filter(r => cstr(r,0).trim() !== '' && cv(r,2) != null).map(r => ({
-    bulan: cstr(r,0), tempoh: cstr(r,1), skor: cnum(r,2), catatan: cstr(r,3)
+  const hdrRow = rows[hdrIdx];
+  const b1Nama = cstr(hdrRow,3).replace(/^Skor\s+/i,'');
+  const b2Nama = cstr(hdrRow,4).replace(/^Skor\s+/i,'');
+  return rows.slice(hdrIdx+1).filter(r => cstr(r,0).trim() !== '' && cv(r,5) != null).map(r => ({
+    bulan: cstr(r,0), tempoh: cstr(r,1),
+    responden: cnum(r,2), b1Nama, b1Skor: cnum(r,3), b2Nama, b2Skor: cnum(r,4),
+    skor: cnum(r,5), purata: cnum(r,5), catatan: cstr(r,6)
   }));
 }
 function parseCssSurveyMeta(rows){
+  // Metodologi (tetap) kini disimpan sebagai label:value di lajur O:P (index 14:15) tab CSS_BULANAN
   const map = {};
   for (const r of rows) {
-    const label = cstr(r,0).trim();
-    if (label === 'Bulan') break;
-    if (label && r.c && r.c[1]) map[label] = r.c[1].v;
+    const label = cstr(r,14).trim();
+    const val = r.c && r.c[15] ? r.c[15].v : null;
+    if (label && val != null) map[label] = val;
   }
   return map;
-}
-function parseCssSurveyMonthly(rows){
-  const hdrIdx = rows.findIndex(r => cstr(r,0) === 'Bulan');
-  if (hdrIdx < 0) return [];
-  return rows.slice(hdrIdx+1).filter(r => cstr(r,0).trim() !== '').map(r => ({
-    bulan: cstr(r,0), tempoh: cstr(r,1), responden: cnum(r,2),
-    b1Nama: cstr(r,3), b1Skor: cnum(r,4), b2Nama: cstr(r,5), b2Skor: cnum(r,6),
-    purata: cnum(r,7)
-  }));
 }
 function parseKPI(rows){
   const hdrIdx = rows.findIndex(r => cstr(r,1) === 'Tempoh');
@@ -411,15 +408,15 @@ async function loadAll(){
   document.getElementById('statusText').textContent = 'Memuatkan…';
   document.getElementById('errorBox').style.display = 'none';
   try{
-    const [configRows, interimRows, bqRows, rnrRows, cssRows, kpiRows, claimRows, cssSurveyRows] = await Promise.all([
+    const [configRows, interimRows, bqRows, rnrRows, cssRows, kpiRows, claimRows] = await Promise.all([
       loadSheet(sheetId,'CONFIG'), loadSheet(sheetId,'INTERIM_HISTORY'), loadSheet(sheetId,'BQ_SUMMARY'),
       loadSheet(sheetId,'RNR_TRACKING'), loadSheet(sheetId,'CSS_BULANAN'), loadSheet(sheetId,'KPI_PRESTASI'),
-      loadSheet(sheetId,'CLAIM_BULANAN'), loadSheet(sheetId,'CSS_SURVEY'),
+      loadSheet(sheetId,'CLAIM_BULANAN'),
     ]);
     const data = {
       config: parseConfig(configRows), interim: parseInterim(interimRows), bq: parseBQ(bqRows),
       rnr: parseRNR(rnrRows), css: parseCSS(cssRows), kpi: parseKPI(kpiRows), claim: parseClaim(claimRows),
-      cssSurveyMeta: parseCssSurveyMeta(cssSurveyRows), cssSurveyMonthly: parseCssSurveyMonthly(cssSurveyRows),
+      cssSurveyMeta: parseCssSurveyMeta(cssRows),
     };
     document.getElementById('statusMsg').classList.add('hidden');
     document.getElementById('content').classList.remove('hidden');
@@ -432,7 +429,7 @@ async function loadAll(){
 }
 
 function render(data){
-  const { config, interim, bq, rnr, css, kpi, claim, cssSurveyMeta, cssSurveyMonthly } = data;
+  const { config, interim, bq, rnr, css, kpi, claim, cssSurveyMeta } = data;
   const hargaKontrak = parseRM(config['Harga Kontrak']);
   const lastInterim = interim[interim.length-1] || {bayaran:0, terkumpul:0, pctKerja:0, bulan:''};
   const bakiKontrak = hargaKontrak - lastInterim.terkumpul;
@@ -527,7 +524,7 @@ function render(data){
   </tr>`).join('');
 
   // TIER 4 — Kajian CSS
-  const currMonth = cssSurveyMonthly[cssSurveyMonthly.length-1] || {};
+  const currMonth = css[css.length-1] || {};
   const kpiMin = parseFloat(String(cssSurveyMeta['KPI Minimum']||'80').replace(/,/g,'')) || 80;
   const sasaranBulanan = parseFloat(String(cssSurveyMeta['Sasaran Bulanan']||'0').replace(/,/g,'')) || 0;
   const pctSasaran = sasaranBulanan ? (currMonth.responden||0)/sasaranBulanan*100 : 0;
@@ -574,7 +571,7 @@ function render(data){
     : ['Skor Bawah KPI', `Purata keseluruhan ${fmtPctRaw(currMonth.purata)} — di bawah sasaran minimum KPI 1A sebanyak ${kpiMin}%. Tindakan penambahbaikan diperlukan.`];
 
   // Insight 2 — Trend berbanding bulan sebelum (auto, skip jika tiada data bulan sebelum)
-  const prevMonth = cssSurveyMonthly[cssSurveyMonthly.length-2];
+  const prevMonth = css[css.length-2];
   let insight2 = null;
   if (prevMonth && prevMonth.purata) {
     const delta = currMonth.purata - prevMonth.purata;
@@ -601,7 +598,8 @@ function render(data){
   `).join('');
 
   // Catatan footer — auto (bulan ke-N + nama bulan seterusnya)
-  const bulanKe = cssSurveyMonthly.length;
+  const surveyRows = css.filter(x => x.responden > 0);
+  const bulanKe = surveyRows.length > 0 ? surveyRows.length : 1;
   const bulanSeterusnya = nextBulanName(currMonth.bulan);
   document.getElementById('cssFooterNote').textContent = currMonth.bulan
     ? `Laporan Kumulatif Bulan ke-${bulanKe} (${currMonth.bulan}) telah dikemukakan.` + (bulanSeterusnya ? ` Laporan bulan ke-${bulanKe+1} (${bulanSeterusnya}) akan dikemukakan pada bulan hadapan.` : '')
