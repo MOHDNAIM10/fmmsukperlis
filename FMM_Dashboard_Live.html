@@ -96,6 +96,32 @@
   .kpi .val{ font-size:23px; font-weight:800; color:var(--purple-dk); margin:6px 0 4px; font-variant-numeric: tabular-nums; }
   .kpi .sub{ font-size:11.5px; color:var(--ink-2); }
 
+  .css-meta-grid{ display:flex; gap:18px; flex-wrap:wrap; align-items:stretch; }
+  .css-meta-grid > .kpi-grid{ flex:2 1 480px; }
+  .css-stat-box{
+    flex:1 1 220px; background:var(--purple-dk); color:#fff; border-radius:12px; padding:22px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:6px;
+  }
+  .css-stat-box .num{ font-size:44px; font-weight:800; color:var(--green); line-height:1; }
+  .css-stat-box .lbl{ font-size:13px; color:#fff; opacity:.85; }
+  .css-stat-box .pct{ font-size:13px; color:var(--green); font-weight:700; }
+  .css-stat-box .status{ font-size:12px; font-weight:700; margin-top:6px; }
+  .css-stat-box .status.ok{ color:var(--green); }
+  .css-stat-box .status.bad{ color:#FFB4B4; }
+
+  .css-finding{ flex:1 1 260px; border-radius:12px; padding:18px 20px; }
+  .css-finding.b{ background:var(--purple-dk); color:#fff; }
+  .css-finding.avg{ background:var(--green); color:#fff; }
+  .css-finding .lbl{ font-size:12.5px; font-weight:700; opacity:.9; }
+  .css-finding .val{ font-size:30px; font-weight:800; margin:6px 0 4px; }
+  .css-finding .sub{ font-size:11.5px; opacity:.85; }
+  .css-finding .cat{ font-size:11px; opacity:.75; margin-top:8px; }
+
+  .insight-card{ background:var(--purple-dk); color:#fff; border-radius:12px; padding:18px 20px; }
+  .insight-card .num{ font-size:30px; font-weight:800; color:var(--green); }
+  .insight-card .title{ font-size:14px; font-weight:700; margin:8px 0 6px; }
+  .insight-card .text{ font-size:12px; color:#fff; opacity:.85; line-height:1.5; }
+
   .grid2{ display:grid; grid-template-columns: 1fr 1fr; gap:18px; }
   @media (max-width: 900px){ .grid2{ grid-template-columns:1fr; } }
   .chart-wrap{ position:relative; height:270px; }
@@ -209,6 +235,23 @@
       </div>
     </div>
 
+    <!-- TIER 4 -->
+    <div class="tier-title">Tier 4 — Kajian Customer Satisfaction Score (CSS)</div>
+    <div class="card">
+      <h3 style="text-align:left;">Latar Belakang &amp; Metodologi</h3>
+      <div class="css-meta-grid">
+        <div class="kpi-grid" id="cssMetaCards" style="flex:1;"></div>
+        <div class="css-stat-box" id="cssStatBox"></div>
+      </div>
+    </div>
+
+    <div class="tier-title" style="border-bottom-color:var(--purple); font-size:15px;">Dapatan Utama — Tahap Kepuasan</div>
+    <div class="css-meta-grid" id="cssFindingsRow"></div>
+
+    <div class="kpi-grid" id="cssInsightCards" style="grid-template-columns: repeat(auto-fit, minmax(220px,1fr));"></div>
+
+    <div class="card" id="cssFooterNote" style="background:var(--green); color:#fff; text-align:center; font-weight:700;"></div>
+
   </div>
 
   <footer>
@@ -224,13 +267,17 @@ let charts = {};
 let lastData = null;
 
 function getSheetId(){
-  const saved = localStorage.getItem('fmm_sheet_id');
-  return (saved && saved.trim()) || DEFAULT_SHEET_ID;
+  try {
+    const saved = localStorage.getItem('fmm_sheet_id');
+    return (saved && saved.trim()) || DEFAULT_SHEET_ID;
+  } catch (e) {
+    return DEFAULT_SHEET_ID;
+  }
 }
 function saveSheetId(){
   const val = document.getElementById('sheetIdInput').value.trim();
   if (!val) return;
-  localStorage.setItem('fmm_sheet_id', val);
+  try { localStorage.setItem('fmm_sheet_id', val); } catch (e) {}
   document.getElementById('statusText').textContent = 'Sheet ID disimpan';
   loadAll();
 }
@@ -300,6 +347,26 @@ function parseCSS(rows){
     bulan: cstr(r,0), tempoh: cstr(r,1), skor: cnum(r,2), catatan: cstr(r,3)
   }));
 }
+function parseCssSurveyMeta(rows){
+  const map = {};
+  for (const r of rows) {
+    const label = cstr(r,0).trim();
+    if (label === 'Bulan') break;
+    if (label && r.c && r.c[1]) map[label] = r.c[1].v;
+  }
+  return map;
+}
+function parseCssSurveyMonthly(rows){
+  const hdrIdx = rows.findIndex(r => cstr(r,0) === 'Bulan');
+  if (hdrIdx < 0) return [];
+  return rows.slice(hdrIdx+1).filter(r => cstr(r,0).trim() !== '').map(r => ({
+    bulan: cstr(r,0), tempoh: cstr(r,1), responden: cnum(r,2),
+    b1Nama: cstr(r,3), b1Skor: cnum(r,4), b2Nama: cstr(r,5), b2Skor: cnum(r,6),
+    purata: cnum(r,7), insight1Tajuk: cstr(r,8), insight1Teks: cstr(r,9),
+    insight2Tajuk: cstr(r,10), insight2Teks: cstr(r,11), insight3Tajuk: cstr(r,12),
+    insight3Teks: cstr(r,13), catatanFooter: cstr(r,14)
+  }));
+}
 function parseKPI(rows){
   const hdrIdx = rows.findIndex(r => cstr(r,1) === 'Tempoh');
   if (hdrIdx < 0) return [];
@@ -335,14 +402,15 @@ async function loadAll(){
   document.getElementById('statusText').textContent = 'Memuatkan…';
   document.getElementById('errorBox').style.display = 'none';
   try{
-    const [configRows, interimRows, bqRows, rnrRows, cssRows, kpiRows, claimRows] = await Promise.all([
+    const [configRows, interimRows, bqRows, rnrRows, cssRows, kpiRows, claimRows, cssSurveyRows] = await Promise.all([
       loadSheet(sheetId,'CONFIG'), loadSheet(sheetId,'INTERIM_HISTORY'), loadSheet(sheetId,'BQ_SUMMARY'),
       loadSheet(sheetId,'RNR_TRACKING'), loadSheet(sheetId,'CSS_BULANAN'), loadSheet(sheetId,'KPI_PRESTASI'),
-      loadSheet(sheetId,'CLAIM_BULANAN'),
+      loadSheet(sheetId,'CLAIM_BULANAN'), loadSheet(sheetId,'CSS_SURVEY'),
     ]);
     const data = {
       config: parseConfig(configRows), interim: parseInterim(interimRows), bq: parseBQ(bqRows),
       rnr: parseRNR(rnrRows), css: parseCSS(cssRows), kpi: parseKPI(kpiRows), claim: parseClaim(claimRows),
+      cssSurveyMeta: parseCssSurveyMeta(cssSurveyRows), cssSurveyMonthly: parseCssSurveyMonthly(cssSurveyRows),
     };
     document.getElementById('statusMsg').classList.add('hidden');
     document.getElementById('content').classList.remove('hidden');
@@ -355,7 +423,7 @@ async function loadAll(){
 }
 
 function render(data){
-  const { config, interim, bq, rnr, css, kpi, claim } = data;
+  const { config, interim, bq, rnr, css, kpi, claim, cssSurveyMeta, cssSurveyMonthly } = data;
   const hargaKontrak = parseRM(config['Harga Kontrak']);
   const lastInterim = interim[interim.length-1] || {bayaran:0, terkumpul:0, pctKerja:0, bulan:''};
   const bakiKontrak = hargaKontrak - lastInterim.terkumpul;
@@ -448,6 +516,63 @@ function render(data){
     <td class="num">${fmtRM(it.bersih)}</td><td class="num">${fmtRM(it.sst)}</td><td class="num">${fmtRM(it.terkumpul)}</td>
     <td class="num">${fmtPctFrac(it.pctKerja)}</td>
   </tr>`).join('');
+
+  // TIER 4 — Kajian CSS
+  const currMonth = cssSurveyMonthly[cssSurveyMonthly.length-1] || {};
+  const kpiMin = parseFloat(String(cssSurveyMeta['KPI Minimum']||'80').replace(/,/g,'')) || 80;
+  const sasaranBulanan = parseFloat(String(cssSurveyMeta['Sasaran Bulanan']||'0').replace(/,/g,'')) || 0;
+  const pctSasaran = sasaranBulanan ? (currMonth.responden||0)/sasaranBulanan*100 : 0;
+  const sasaranDicapai = pctSasaran >= 100;
+
+  const metaCards = [
+    ['Format Pelaporan', cssSurveyMeta['Format Pelaporan']||'-', '', 'var(--purple)'],
+    ['Populasi & Sampel', `N = ${cssSurveyMeta['Populasi (N)']||'-'}`, `${cssSurveyMeta['Kaedah Sampel']||''}: ${cssSurveyMeta['Saiz Sampel']||'-'}`, 'var(--crimson)'],
+    ['Instrumen Kajian', cssSurveyMeta['Instrumen Kajian']||'-', cssSurveyMeta['Skala Kajian']||'', 'var(--orange)'],
+    ['Skop FMM', cssSurveyMeta['Skop FMM']||'-', '', 'var(--green)'],
+  ];
+  document.getElementById('cssMetaCards').innerHTML = metaCards.map(([l,v,s,c]) =>
+    `<div class="kpi" style="border-left-color:${c}"><div class="lbl">${l}</div><div class="val" style="font-size:15px;">${v}</div><div class="sub">${s}</div></div>`).join('');
+
+  document.getElementById('cssStatBox').innerHTML = `
+    <div class="num">${currMonth.responden ?? '-'}</div>
+    <div class="lbl">responden (${currMonth.bulan||''})</div>
+    <div class="pct">${pctSasaran.toFixed(0)}% daripada sasaran ${sasaranBulanan}/bulan</div>
+    <div class="status ${sasaranDicapai?'ok':'bad'}">${sasaranDicapai?'✓ SASARAN DICAPAI':'✗ SASARAN TIDAK DICAPAI'}</div>
+  `;
+
+  const purataOk = currMonth.purata >= kpiMin;
+  document.getElementById('cssFindingsRow').innerHTML = `
+    <div class="css-finding b">
+      <div class="lbl">B1 — ${currMonth.b1Nama||''}</div>
+      <div class="val">${fmtPctRaw(currMonth.b1Skor)}</div>
+      <div class="sub">Amat Puas Hati (skor 6-7)</div>
+    </div>
+    <div class="css-finding b">
+      <div class="lbl">B2 — ${currMonth.b2Nama||''}</div>
+      <div class="val">${fmtPctRaw(currMonth.b2Skor)}</div>
+      <div class="sub">Amat Puas Hati (skor 6-7)</div>
+    </div>
+    <div class="css-finding avg" style="background:${purataOk?'var(--green)':'var(--crimson)'}">
+      <div class="lbl">Purata Keseluruhan (${currMonth.bulan||''})</div>
+      <div class="val">${fmtPctRaw(currMonth.purata)}</div>
+      <div class="sub">${purataOk?'✓':'✗'} ${purataOk?'Melebihi':'Bawah'} KPI Minimum (${kpiMin}%)</div>
+    </div>
+  `;
+
+  const insights = [
+    [1, currMonth.insight1Tajuk, currMonth.insight1Teks],
+    [2, currMonth.insight2Tajuk, currMonth.insight2Teks],
+    [3, currMonth.insight3Tajuk, currMonth.insight3Teks],
+  ].filter(([,t]) => t);
+  document.getElementById('cssInsightCards').innerHTML = insights.map(([n,t,txt]) => `
+    <div class="insight-card">
+      <div class="num">${String(n).padStart(2,'0')}</div>
+      <div class="title">${t}</div>
+      <div class="text">${txt}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('cssFooterNote').textContent = currMonth.catatanFooter || '';
 
   renderCharts(data, {hargaKontrak, bakiKontrak, lastInterim});
 }
