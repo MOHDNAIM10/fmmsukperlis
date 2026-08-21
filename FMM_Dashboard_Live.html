@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="FMM Dashboard">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <style>
   :root{
     --page:      #f4f2f6;
@@ -482,18 +483,51 @@ function fallbackCopy(text){
   try { document.execCommand('copy'); } catch(e) {}
   document.body.removeChild(ta);
 }
-function copyCard(btn){
+async function getCardImageBlob(el){
+  const canvas = el.querySelector('canvas');
+  const hasChartInstance = canvas && canvas.id && charts[canvas.id];
+  if (hasChartInstance && !el.querySelector('table')){
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
+  // dedahkan sepenuhnya jadual yang ada scroll supaya gambar tangkap SEMUA baris
+  const scrollBox = el.querySelector('.table-scroll');
+  let prevMaxH, prevOverflow;
+  if (scrollBox){
+    prevMaxH = scrollBox.style.maxHeight; prevOverflow = scrollBox.style.overflow;
+    scrollBox.style.maxHeight = 'none'; scrollBox.style.overflow = 'visible';
+  }
+  try {
+    const rendered = await html2canvas(el, {
+      backgroundColor: getComputedStyle(el).backgroundColor || '#ffffff',
+      scale: 2,
+      useCORS: true,
+      ignoreElements: (node) => node.classList && node.classList.contains('copy-btn')
+    });
+    return await new Promise(resolve => rendered.toBlob(resolve, 'image/png'));
+  } finally {
+    if (scrollBox){ scrollBox.style.maxHeight = prevMaxH; scrollBox.style.overflow = prevOverflow; }
+  }
+}
+async function copyCard(btn){
   const card = btn.closest('.copy-host');
   if (!card) return;
-  const text = getCardCopyText(card);
   const showCopied = () => {
     btn.textContent = '✓'; btn.classList.add('copied');
     setTimeout(() => { btn.textContent = '📋'; btn.classList.remove('copied'); }, 1200);
   };
-  if (navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(showCopied).catch(() => { fallbackCopy(text); showCopied(); });
-  } else {
-    fallbackCopy(text); showCopied();
+  try {
+    if (!(navigator.clipboard && window.ClipboardItem && typeof html2canvas === 'function')) throw new Error('no image clipboard support');
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'image/png': getCardImageBlob(card) })
+    ]);
+    showCopied();
+  } catch (e) {
+    const text = getCardCopyText(card);
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(showCopied).catch(() => { fallbackCopy(text); showCopied(); });
+    } else {
+      fallbackCopy(text); showCopied();
+    }
   }
 }
 function ensureCopyButtons(){
