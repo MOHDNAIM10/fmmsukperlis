@@ -309,6 +309,17 @@ function fmtRM(n){ return 'RM ' + Number(n||0).toLocaleString('en-MY', {minimumF
 function fmtRMshort(n){ return 'RM ' + Number(n||0).toLocaleString('en-MY', {maximumFractionDigits:0}); }
 function fmtPctFrac(n, dp){ return (Number(n||0)*100).toFixed(dp==null?2:dp) + '%'; }
 function fmtPctRaw(n, dp){ return Number(n||0).toFixed(dp==null?2:dp) + '%'; }
+const BULAN_MS = ['JANUARI','FEBRUARI','MAC','APRIL','MEI','JUN','JULAI','OGOS','SEPTEMBER','OKTOBER','NOVEMBER','DISEMBER'];
+function nextBulanName(bulanStr){
+  const parts = String(bulanStr||'').trim().toUpperCase().split(/\s+/);
+  const idx = BULAN_MS.indexOf(parts[0]);
+  const year = parseInt(parts[1], 10);
+  if (idx < 0 || isNaN(year)) return '';
+  const nextIdx = (idx + 1) % 12;
+  const nextYear = idx === 11 ? year + 1 : year;
+  const cap = BULAN_MS[nextIdx].charAt(0) + BULAN_MS[nextIdx].slice(1).toLowerCase();
+  return `${cap} ${nextYear}`;
+}
 
 function parseConfig(rows){
   const map = {};
@@ -362,9 +373,7 @@ function parseCssSurveyMonthly(rows){
   return rows.slice(hdrIdx+1).filter(r => cstr(r,0).trim() !== '').map(r => ({
     bulan: cstr(r,0), tempoh: cstr(r,1), responden: cnum(r,2),
     b1Nama: cstr(r,3), b1Skor: cnum(r,4), b2Nama: cstr(r,5), b2Skor: cnum(r,6),
-    purata: cnum(r,7), insight1Tajuk: cstr(r,8), insight1Teks: cstr(r,9),
-    insight2Tajuk: cstr(r,10), insight2Teks: cstr(r,11), insight3Tajuk: cstr(r,12),
-    insight3Teks: cstr(r,13), catatanFooter: cstr(r,14)
+    purata: cnum(r,7)
   }));
 }
 function parseKPI(rows){
@@ -559,11 +568,30 @@ function render(data){
     </div>
   `;
 
-  const insights = [
-    [1, currMonth.insight1Tajuk, currMonth.insight1Teks],
-    [2, currMonth.insight2Tajuk, currMonth.insight2Teks],
-    [3, currMonth.insight3Tajuk, currMonth.insight3Teks],
-  ].filter(([,t]) => t);
+  // Insight 1 — Pencapaian KPI (auto)
+  const insight1 = purataOk
+    ? ['Skor Melebihi KPI', `Purata keseluruhan ${fmtPctRaw(currMonth.purata)} — melepasi sasaran minimum KPI 1A sebanyak ${kpiMin}%. Tiada APD dikenakan.`]
+    : ['Skor Bawah KPI', `Purata keseluruhan ${fmtPctRaw(currMonth.purata)} — di bawah sasaran minimum KPI 1A sebanyak ${kpiMin}%. Tindakan penambahbaikan diperlukan.`];
+
+  // Insight 2 — Trend berbanding bulan sebelum (auto, skip jika tiada data bulan sebelum)
+  const prevMonth = cssSurveyMonthly[cssSurveyMonthly.length-2];
+  let insight2 = null;
+  if (prevMonth && prevMonth.purata) {
+    const delta = currMonth.purata - prevMonth.purata;
+    const naik = delta > 0.005, turun = delta < -0.005;
+    const tajuk = naik ? 'Trend Positif' : (turun ? 'Trend Menurun' : 'Trend Stabil');
+    const simbol = delta >= 0 ? '+' : '';
+    const kata = naik ? 'Peningkatan' : (turun ? 'Penurunan' : 'Kekal setara');
+    const rumusan = naik ? 'konsisten meningkat' : (turun ? 'perlu diberi perhatian' : 'stabil dari bulan sebelum');
+    insight2 = [tajuk, `${kata} ${simbol}${delta.toFixed(2)}% berbanding ${prevMonth.bulan} (${fmtPctRaw(prevMonth.purata)}) menunjukkan prestasi FMM yang ${rumusan}.`];
+  }
+
+  // Insight 3 — Penyertaan/Respons (auto)
+  const insight3 = sasaranDicapai
+    ? ['Sasaran Responden Dicapai', `${currMonth.responden} daripada sasaran ${sasaranBulanan} responden (${pctSasaran.toFixed(0)}%) menyertai kajian bulan ${currMonth.bulan}. Penyertaan mencukupi untuk data yang mewakili.`]
+    : ['Kadar Respons Rendah', `${currMonth.responden} daripada sasaran ${sasaranBulanan} responden (${pctSasaran.toFixed(0)}%) menyertai kajian bulan ${currMonth.bulan}. Penglibatan tambahan digalakkan bulan hadapan.`];
+
+  const insights = [insight1, insight2, insight3].filter(Boolean).map((pair, i) => [i+1, pair[0], pair[1]]);
   document.getElementById('cssInsightCards').innerHTML = insights.map(([n,t,txt]) => `
     <div class="insight-card">
       <div class="num">${String(n).padStart(2,'0')}</div>
@@ -572,7 +600,12 @@ function render(data){
     </div>
   `).join('');
 
-  document.getElementById('cssFooterNote').textContent = currMonth.catatanFooter || '';
+  // Catatan footer — auto (bulan ke-N + nama bulan seterusnya)
+  const bulanKe = cssSurveyMonthly.length;
+  const bulanSeterusnya = nextBulanName(currMonth.bulan);
+  document.getElementById('cssFooterNote').textContent = currMonth.bulan
+    ? `Laporan Kumulatif Bulan ke-${bulanKe} (${currMonth.bulan}) telah dikemukakan.` + (bulanSeterusnya ? ` Laporan bulan ke-${bulanKe+1} (${bulanSeterusnya}) akan dikemukakan pada bulan hadapan.` : '')
+    : '';
 
   renderCharts(data, {hargaKontrak, bakiKontrak, lastInterim});
 }

@@ -11,8 +11,8 @@ KPI Minimum,80
 Format Pelaporan,Bulanan Kumulatif (atas permintaan JKR)
 ,
 ,
-DATA BULANAN (TAMBAH BARIS SETIAP BULAN),,,,,,,,,,,,
-,,,,,,,,,,,,
-Bulan,Tempoh,Jumlah Responden,B1 Nama,B1 Skor,B2 Nama,B2 Skor,Purata Keseluruhan,Insight1 Tajuk,Insight1 Teks,Insight2 Tajuk,Insight2 Teks,Insight3 Tajuk,Insight3 Teks,Catatan Footer
-MEI 2026,Mei 2026,,,,,,87.82,,,,,,,
-JUN 2026,Jun 2026,23,Kecekapan & Keberkesanan Sistem,88.44,Perkhidmatan Diberikan,90.20,89.24,Skor Melebihi KPI,"Purata keseluruhan 89.24% - melepasi sasaran minimum KPI 1A sebanyak 80%. Tiada APD dikenakan.",Trend Positif,"Peningkatan +1.42% berbanding Mei 2026 (87.82%) menunjukkan prestasi FMM yang konsisten meningkat.",Maklum Balas Pengguna,"10 daripada 14 ulasan adalah positif. Isu landskap dan cat bangunan berulang.","Laporan Kumulatif Bulan ke-3 (Julai 2026) akan dikemukakan pada bulan hadapan."
+DATA BULANAN (TAMBAH BARIS SETIAP BULAN - INSIGHT & CATATAN DIJANA AUTO),,,,,,,
+,,,,,,,
+Bulan,Tempoh,Jumlah Responden,B1 Nama,B1 Skor,B2 Nama,B2 Skor,Purata Keseluruhan
+MEI 2026,Mei 2026,,,,,,87.82
+JUN 2026,Jun 2026,23,Kecekapan & Keberkesanan Sistem,88.44,Perkhidmatan Diberikan,90.20,89.24
