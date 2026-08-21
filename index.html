@@ -90,6 +90,17 @@
   .card{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px 18px; box-shadow:0 1px 3px rgba(41,35,88,.06); }
   .card h3{ margin:0 0 10px; font-size:14px; font-weight:700; color:var(--purple-dk); text-align:center; }
 
+  .copy-host{ position:relative; }
+  .copy-btn{
+    position:absolute; top:8px; right:8px; width:26px; height:26px; border-radius:7px;
+    border:1px solid rgba(0,0,0,.08); background:rgba(255,255,255,.92); color:var(--purple-dk);
+    cursor:pointer; font-size:13px; line-height:1; display:flex; align-items:center; justify-content:center;
+    padding:0; opacity:.55; box-shadow:0 1px 3px rgba(0,0,0,.15); transition:opacity .15s, background .15s, color .15s;
+    z-index:5;
+  }
+  .copy-btn:hover{ opacity:1; }
+  .copy-btn.copied{ background:var(--good-bg); color:var(--good-fg); opacity:1; }
+
   .kpi-grid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(210px,1fr)); gap:14px; }
   .kpi{ background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--purple); border-radius:10px; padding:14px 16px; box-shadow:0 1px 3px rgba(41,35,88,.06); }
   .kpi .lbl{ font-size:11px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:.4px; }
@@ -429,6 +440,72 @@ async function loadAll(){
   }
 }
 
+function getCardCopyText(el){
+  const table = el.querySelector('table');
+  if (table){
+    const rows = Array.from(table.querySelectorAll('tr'));
+    return rows.map(tr => Array.from(tr.children).map(td => td.textContent.trim()).join('\t')).join('\n');
+  }
+  const canvas = el.querySelector('canvas');
+  if (canvas && canvas.id && charts[canvas.id]){
+    const ch = charts[canvas.id];
+    const title = el.querySelector('h3')?.textContent.trim() || '';
+    const labels = ch.data.labels || [];
+    const fmtNum = v => (typeof v === 'number') ? Math.round(v*100)/100 : v;
+    const lines = [title, ['', ...ch.data.datasets.map(d=>d.label||'')].join('\t')];
+    labels.forEach((lab, i) => {
+      lines.push([lab, ...ch.data.datasets.map(d => fmtNum(d.data[i] ?? ''))].join('\t'));
+    });
+    return lines.join('\n');
+  }
+  // Elemen ringkas (KPI/insight/finding/stat-box): jalan pokok elemen, kumpul teks daun sebagai baris berasingan
+  const lines = [];
+  function walk(node){
+    if (node.nodeType === 3){ const t = node.textContent.trim(); if (t) lines.push(t); return; }
+    if (node.nodeType !== 1) return;
+    if (node.classList && node.classList.contains('copy-btn')) return;
+    const elChildren = Array.from(node.children).filter(c => !(c.classList && c.classList.contains('copy-btn')));
+    if (elChildren.length === 0){
+      const t = node.textContent.trim();
+      if (t) lines.push(t);
+    } else {
+      Array.from(node.childNodes).forEach(walk);
+    }
+  }
+  Array.from(el.childNodes).forEach(walk);
+  return lines.join('\n');
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch(e) {}
+  document.body.removeChild(ta);
+}
+function copyCard(btn){
+  const card = btn.closest('.copy-host');
+  if (!card) return;
+  const text = getCardCopyText(card);
+  const showCopied = () => {
+    btn.textContent = '✓'; btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = '📋'; btn.classList.remove('copied'); }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(showCopied).catch(() => { fallbackCopy(text); showCopied(); });
+  } else {
+    fallbackCopy(text); showCopied();
+  }
+}
+function ensureCopyButtons(){
+  document.querySelectorAll('.card, .kpi, .insight-card, .css-finding, .css-stat-box').forEach(el => {
+    if (el.querySelector(':scope > .copy-btn')) return;
+    el.classList.add('copy-host');
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'copy-btn'; btn.title = 'Salin'; btn.textContent = '📋';
+    btn.addEventListener('click', (e) => { e.stopPropagation(); copyCard(btn); });
+    el.appendChild(btn);
+  });
+}
 function render(data){
   const { config, interim, bq, rnr, css, kpi, claim, cssSurveyMeta } = data;
   const hargaKontrak = parseRM(config['Harga Kontrak']);
@@ -607,6 +684,7 @@ function render(data){
     : '';
 
   renderCharts(data, {hargaKontrak, bakiKontrak, lastInterim});
+  ensureCopyButtons();
 }
 
 function destroyChart(id){ if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
