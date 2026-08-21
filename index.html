@@ -101,6 +101,13 @@
   }
   .copy-btn:hover{ opacity:1; }
   .copy-btn.copied{ background:var(--good-bg); color:var(--good-fg); opacity:1; }
+  .copy-btn-inline{
+    border:none; border-radius:20px; padding:6px 14px; font-size:12px; font-weight:700;
+    background:rgba(255,255,255,.92); color:var(--purple-dk); cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.15);
+    transition:background .15s, color .15s;
+  }
+  .copy-btn-inline:hover{ background:#fff; }
+  .copy-btn-inline.copied{ background:var(--good-bg); color:var(--good-fg); }
 
   .kpi-grid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(210px,1fr)); gap:14px; }
   .kpi{ background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--purple); border-radius:10px; padding:14px 16px; box-shadow:0 1px 3px rgba(41,35,88,.06); }
@@ -247,23 +254,28 @@
     </div>
 
     <!-- TIER 4 -->
-    <div class="tier-title">Tier 4 — Kajian Customer Satisfaction Score (CSS)</div>
-    <div class="card">
-      <h3 style="text-align:left;">Latar Belakang &amp; Metodologi</h3>
-      <div class="css-meta-grid">
-        <div class="kpi-grid" id="cssMetaCards" style="flex:1;"></div>
-        <div class="css-stat-box" id="cssStatBox"></div>
-      </div>
+    <div class="tier-title" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <span>Tier 4 — Kajian Customer Satisfaction Score (CSS)</span>
+      <button type="button" class="copy-btn-inline" title="Salin keseluruhan Tier 4" onclick="copyWholeSection(this, 'tier4Section')">📋 Salin Semua</button>
     </div>
+    <div id="tier4Section" style="display:flex; flex-direction:column; gap:20px;">
+      <div class="card">
+        <h3 style="text-align:left;">Latar Belakang &amp; Metodologi</h3>
+        <div class="css-meta-grid">
+          <div class="kpi-grid" id="cssMetaCards" style="flex:1;"></div>
+          <div class="css-stat-box" id="cssStatBox"></div>
+        </div>
+      </div>
 
-    <div class="tier-title" style="border-bottom-color:var(--purple); font-size:15px;">Dapatan Utama — Tahap Kepuasan</div>
-    <div class="css-meta-grid" id="cssFindingsRow"></div>
+      <div class="tier-title" style="border-bottom-color:var(--purple); font-size:15px;">Dapatan Utama — Tahap Kepuasan</div>
+      <div class="css-meta-grid" id="cssFindingsRow"></div>
 
-    <div class="kpi-grid" id="cssInsightCards" style="grid-template-columns: repeat(auto-fit, minmax(220px,1fr));"></div>
+      <div class="kpi-grid" id="cssInsightCards" style="grid-template-columns: repeat(auto-fit, minmax(220px,1fr));"></div>
 
-    <div class="card"><h3>CSS Score Trend (Bulanan)</h3><div class="chart-wrap"><canvas id="chartCss"></canvas></div></div>
+      <div class="card"><h3>CSS Score Trend (Bulanan)</h3><div class="chart-wrap"><canvas id="chartCss"></canvas></div></div>
 
-    <div class="card" id="cssFooterNote" style="background:var(--green); color:#fff; text-align:center; font-weight:700;"></div>
+      <div class="card" id="cssFooterNote" style="background:var(--green); color:#fff; text-align:center; font-weight:700;"></div>
+    </div>
 
   </div>
 
@@ -532,6 +544,7 @@ async function copyCard(btn){
 }
 function ensureCopyButtons(){
   document.querySelectorAll('.card, .kpi, .insight-card, .css-finding, .css-stat-box').forEach(el => {
+    if (el.closest('#tier4Section')) return; // Tier 4 guna satu butang "Salin Semua" sahaja
     if (el.querySelector(':scope > .copy-btn')) return;
     el.classList.add('copy-host');
     const btn = document.createElement('button');
@@ -539,6 +552,66 @@ function ensureCopyButtons(){
     btn.addEventListener('click', (e) => { e.stopPropagation(); copyCard(btn); });
     el.appendChild(btn);
   });
+}
+async function getSectionImageBlob(el){
+  const scrollBoxes = Array.from(el.querySelectorAll('.table-scroll'));
+  const prev = scrollBoxes.map(sb => ({ sb, maxHeight: sb.style.maxHeight, overflow: sb.style.overflow }));
+  prev.forEach(({sb}) => { sb.style.maxHeight = 'none'; sb.style.overflow = 'visible'; });
+  try {
+    const rendered = await html2canvas(el, {
+      backgroundColor: getComputedStyle(document.body).backgroundColor || '#f4f2f6',
+      scale: 2, useCORS: true,
+      ignoreElements: (node) => node.classList && (node.classList.contains('copy-btn') || node.classList.contains('copy-btn-inline'))
+    });
+    return await new Promise(resolve => rendered.toBlob(resolve, 'image/png'));
+  } finally {
+    prev.forEach(({sb, maxHeight, overflow}) => { sb.style.maxHeight = maxHeight; sb.style.overflow = overflow; });
+  }
+}
+function getSectionCopyText(el){
+  const tableParts = Array.from(el.querySelectorAll('table')).map(table => {
+    const rows = Array.from(table.querySelectorAll('tr'));
+    return rows.map(tr => Array.from(tr.children).map(td => td.textContent.trim()).join('\t')).join('\n');
+  });
+  const lines = [];
+  function walk(node){
+    if (node.nodeType === 3){ const t = node.textContent.trim(); if (t) lines.push(t); return; }
+    if (node.nodeType !== 1) return;
+    if (node.tagName === 'TABLE') return;
+    if (node.tagName === 'CANVAS') return;
+    if (node.classList && (node.classList.contains('copy-btn') || node.classList.contains('copy-btn-inline'))) return;
+    const elChildren = Array.from(node.children).filter(c =>
+      c.tagName !== 'TABLE' && !(c.classList && (c.classList.contains('copy-btn') || c.classList.contains('copy-btn-inline'))));
+    if (elChildren.length === 0){
+      const t = node.textContent.trim();
+      if (t) lines.push(t);
+    } else {
+      Array.from(node.childNodes).forEach(walk);
+    }
+  }
+  Array.from(el.childNodes).forEach(walk);
+  return [lines.join('\n'), ...tableParts].filter(Boolean).join('\n\n');
+}
+async function copyWholeSection(btn, sectionId){
+  const el = document.getElementById(sectionId);
+  if (!el) return;
+  const orig = btn.textContent;
+  const showCopied = () => {
+    btn.textContent = '✓ Disalin'; btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1500);
+  };
+  try {
+    if (!(navigator.clipboard && window.ClipboardItem && typeof html2canvas === 'function')) throw new Error('no image clipboard support');
+    await navigator.clipboard.write([ new ClipboardItem({ 'image/png': getSectionImageBlob(el) }) ]);
+    showCopied();
+  } catch(e) {
+    const text = getSectionCopyText(el);
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(showCopied).catch(() => { fallbackCopy(text); showCopied(); });
+    } else {
+      fallbackCopy(text); showCopied();
+    }
+  }
 }
 function render(data){
   const { config, interim, bq, rnr, css, kpi, claim, cssSurveyMeta } = data;
