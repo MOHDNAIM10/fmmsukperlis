@@ -273,8 +273,6 @@
       <div class="kpi-grid" id="cssInsightCards" style="grid-template-columns: repeat(auto-fit, minmax(220px,1fr));"></div>
 
       <div class="card"><h3>CSS Score Trend (Bulanan)</h3><div class="chart-wrap"><canvas id="chartCss"></canvas></div></div>
-
-      <div class="card" id="cssFooterNote" style="background:var(--green); color:#fff; text-align:center; font-weight:700;"></div>
     </div>
 
   </div>
@@ -781,14 +779,6 @@ function render(data){
       <div class="text">${txt}</div>
     </div>
   `).join('');
-
-  // Catatan footer — auto (bulan ke-N + nama bulan seterusnya)
-  const surveyRows = css.filter(x => x.responden > 0);
-  const bulanKe = surveyRows.length > 0 ? surveyRows.length : 1;
-  const bulanSeterusnya = nextBulanName(currMonth.bulan);
-  document.getElementById('cssFooterNote').textContent = currMonth.bulan
-    ? `Laporan Kumulatif Bulan ke-${bulanKe} (${currMonth.bulan}) telah dikemukakan.` + (bulanSeterusnya ? ` Laporan bulan ke-${bulanKe+1} (${bulanSeterusnya}) akan dikemukakan pada bulan hadapan.` : '')
-    : '';
 
   renderCharts(data, {hargaKontrak, bakiKontrak, lastInterim});
   ensureCopyButtons();
